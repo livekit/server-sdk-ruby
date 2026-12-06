@@ -25,6 +25,7 @@ task :proto do
          "./protocol/protobufs/livekit_connector.proto",
          "./protocol/protobufs/livekit_connector_twilio.proto",
          "./protocol/protobufs/livekit_connector_whatsapp.proto",
+         "./protocol/protobufs/exposure/options.proto",
          "./protocol/protobufs/logger/options.proto")
   abort("protoc failed to generate protobuf stubs") unless ok
 end

@@ -22,7 +22,7 @@ module LiveKit
       rpc :ListSIPDispatchRule, ListSIPDispatchRuleRequest, ListSIPDispatchRuleResponse, :ruby_method => :list_s_i_p_dispatch_rule
       rpc :DeleteSIPDispatchRule, DeleteSIPDispatchRuleRequest, SIPDispatchRuleInfo, :ruby_method => :delete_s_i_p_dispatch_rule
       rpc :CreateSIPParticipant, CreateSIPParticipantRequest, SIPParticipantInfo, :ruby_method => :create_s_i_p_participant
-      rpc :TransferSIPParticipant, TransferSIPParticipantRequest, Google::Protobuf::Empty, :ruby_method => :transfer_s_i_p_participant
+      rpc :TransferSIPParticipant, TransferSIPParticipantRequest, TransferSIPParticipantResponse, :ruby_method => :transfer_s_i_p_participant
     end
 
     class SIPClient < ::Twirp::Client
