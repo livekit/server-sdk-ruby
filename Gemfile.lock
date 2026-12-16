@@ -4,7 +4,7 @@ PATH
     livekit-server-sdk (1.1.0)
       faraday (>= 2.0, < 3.0)
       google-protobuf (~> 4.30, >= 4.30.2)
-      jwt (>= 2.3.0, < 3.0)
+      jwt (>= 2.3.0, < 4.0)
       twirp (~> 1.13, >= 1.13.1)
 
 GEM
@@ -40,7 +40,7 @@ GEM
     io-console (0.8.2-java)
     json (2.20.0)
     json (2.20.0-java)
-    jwt (2.10.3)
+    jwt (3.4.0)
       base64
     logger (1.7.0)
     method_source (1.1.0)
