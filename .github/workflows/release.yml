@@ -38,7 +38,9 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Pinned with the exact Ruby below: newer runner images only carry the
+    # latest patch of each Ruby series.
+    runs-on: ubuntu-24.04
     # Only publish from main, even when started by hand from another branch.
     if: github.ref == 'refs/heads/main'
     # The rubygems.org trusted publisher is scoped to this environment, so add
@@ -49,12 +51,12 @@ jobs:
       id-token: write # trusted publishing to rubygems.org
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.315.0
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4.13"
           bundler-cache: true
 
       - name: Read version
@@ -109,7 +111,7 @@ jobs:
 
       - name: Configure rubygems.org credentials
         if: steps.published.outputs.gem == 'false'
-        uses: rubygems/configure-rubygems-credentials@v2.2.0
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
 
       - name: Push gem to rubygems.org
         if: steps.published.outputs.gem == 'false'

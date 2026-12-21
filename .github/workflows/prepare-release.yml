@@ -36,20 +36,22 @@ concurrency:
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    # Pinned with the exact Ruby below: newer runner images only carry the
+    # latest patch of each Ruby series.
+    runs-on: ubuntu-24.04
     permissions:
       contents: write # push the release branch
       pull-requests: write # open the release PR
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.315.0
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4.13"
           bundler-cache: true
 
       - name: Bump version and changelog
@@ -69,6 +71,9 @@ jobs:
         run: |
           version="${INPUT_VERSION#v}"
           branch="release/v$version"
+          # The runner has no git identity, and `git commit` fails without one.
+          # Commit as the github-actions[bot] account: 41898282 is its user ID,
+          # so GitHub links the commit to the bot rather than to an unknown author.
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
