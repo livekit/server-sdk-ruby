@@ -70,6 +70,13 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          # Print the body of the "## [$VERSION]" section, without its heading.
+          # On each "## [" heading: stop if the section was already being
+          # printed (this is the next section), otherwise start printing if the
+          # heading begins with "## [$VERSION]", so a trailing " - <date>" is
+          # fine. `next` skips the heading line itself. The bare `found` then
+          # prints every other line while inside the section. index() compares
+          # plain strings, so the dots and brackets need no regex escaping.
           awk -v heading="## [$VERSION]" '
             index($0, "## [") == 1 { if (found) exit; found = (index($0, heading) == 1); next }
             found
