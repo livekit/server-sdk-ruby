@@ -30,6 +30,7 @@ on:
     paths:
       - "protocol"
       - "Rakefile"
+      - "tools/**"
       - ".github/workflows/generate-protobufs.yml"
 
 concurrency:
@@ -56,24 +57,31 @@ jobs:
           ruby-version: "3.4.13"
           bundler-cache: true
 
+      # Go builds protoc-gen-twirp_ruby from the tool directive in tools/go.mod,
+      # whose go line is also the Go version installed here.
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.26.11"
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+
+      - name: Read protoc version
+        id: protoc
+        run: |
+          # Assign first so a failed read trips `set -e`.
+          version="$(cat tools/protoc-version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install protoc
         uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
-          version: "30.2"
+          version: ${{ steps.protoc.outputs.version }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install protoc-gen-twirp_ruby
-        run: go install github.com/arthurnn/twirp-ruby/protoc-gen-twirp_ruby@v1.14.1
-
+      # rake proto checks the protoc version and builds protoc-gen-twirp_ruby
+      # with `go tool`, so it needs no separate install step.
       - name: Generate protobufs
-        run: |
-          export PATH="$(go env GOPATH)/bin:$PATH"
-          bundle exec rake proto
+        run: bundle exec rake proto
 
       - name: Commit regenerated protobufs
         uses: stefanzweifel/git-auto-commit-action@b863ae1933cb653a53c021fe36dbb774e1fb9403 # v5.2.0

@@ -37,8 +37,15 @@
       "description": "The gemspec ranges are what apps that install the gem must satisfy, so a new major only raises the upper bound. The lower bound stays, so apps on an older release keep resolving",
       "matchManagers": ["gemspec"],
       "rangeStrategy": "widen"
+    },
+    {
+      "description": "tools/go.mod only pins the code generators, and nothing imports it, so its go line is the build toolchain pin rather than a module minimum: the Generate Protobufs workflow installs exactly that Go. A patch bump and a minor bump each get their own approvable PR",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "separateMinorPatch": true
     }
   ],
+  "postUpdateOptions": ["gomodTidy"],
   "schedule": ["on sunday"],
   "updateNotScheduled": false
 }
