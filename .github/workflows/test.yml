@@ -1,3 +1,6 @@
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -12,14 +15,15 @@ jobs:
         include:
           # Ruby 3.1 is the floor (google-protobuf 4.x requires >= 3.1; 3.0 is EOL).
           # setup-ruby has no Ruby 3.1 build for ubuntu-26.04, which ubuntu-latest now points to.
+          # Renovate does not read runner labels inside a matrix, so bump these by hand.
           - { os: ubuntu-24.04, ruby_version: "3.1" }
-          - { os: ubuntu-latest, ruby_version: "3.4" }
-          - { os: ubuntu-latest, ruby_version: "jruby-9.4" }
+          - { os: ubuntu-24.04, ruby_version: "3.4" }
+          - { os: ubuntu-24.04, ruby_version: "jruby-9.4" }
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Setup Ruby, JRuby and TruffleRuby
-        uses: ruby/setup-ruby@v1.315.0
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
           ruby-version: ${{ matrix.ruby_version }}
       - name: Run tests

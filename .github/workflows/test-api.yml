@@ -12,10 +12,10 @@ on:
 
 jobs:
   failover:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mock-server:
-        image: livekit/test-server:latest
+        image: livekit/test-server:latest@sha256:7c131a107775072c6987bc965dcfc5587897652a175feb977f4174ec22b8537a
         ports:
           - 9999:9999
           - 10000:10000
@@ -23,12 +23,12 @@ jobs:
           - 10002:10002
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Ruby
-        uses: ruby/setup-ruby@v1.190.0
+        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4.13"
           bundler-cache: true
 
       - name: Wait for mock server
