@@ -64,25 +64,24 @@ jobs:
       - name: Run tests
         run: bundle exec rspec
 
-      - name: Open release PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          version="${INPUT_VERSION#v}"
-          branch="release/v$version"
-          # The runner has no git identity, and `git commit` fails without one.
-          # Commit as the github-actions[bot] account: 41898282 is its user ID,
-          # so GitHub links the commit to the bot rather than to an unknown author.
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "Cut $version"
-          git push origin "$branch"
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "Cut $version" \
-            --body "Bumps the version to $version and moves the [Unreleased] changelog entries under it. Merging publishes the gem to rubygems.org and creates the v$version release.
+      # The input may carry a leading "v"; the bumped version.rb has the
+      # normalized version.
+      - name: Read version
+        id: version
+        run: echo "version=$(ruby -e 'load "lib/livekit/version.rb"; print LiveKit::VERSION')" >> "$GITHUB_OUTPUT"
 
-          Opened by the Prepare Release workflow, so the PR checks don't run on their own. The workflow ran the specs against these changes; close and reopen the PR to run the full checks."
+      # Creates the branch, commits the changes and opens the PR. A re-run
+      # updates the existing branch and PR. sign-commits commits through the
+      # GitHub API, so the commit is signed and attributed to github-actions[bot].
+      - name: Open release PR
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          base: main
+          branch: release/v${{ steps.version.outputs.version }}
+          sign-commits: true
+          commit-message: Cut ${{ steps.version.outputs.version }}
+          title: Cut ${{ steps.version.outputs.version }}
+          body: |
+            Bumps the version to ${{ steps.version.outputs.version }} and moves the [Unreleased] changelog entries under it. Merging publishes the gem to rubygems.org and creates the v${{ steps.version.outputs.version }} release.
+
+            Opened by the Prepare Release workflow, so the PR checks don't run on their own. The workflow ran the specs against these changes; close and reopen the PR to run the full checks.
