@@ -1,0 +1,83 @@
+# Copyright 2026 LiveKit, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Opens a PR that cuts a release: bumps LiveKit::VERSION and Gemfile.lock, and
+# moves the CHANGELOG.md entries under [Unreleased] to a section for the new
+# version (`rake prepare_release`). Merging the PR publishes the gem through
+# release.yml.
+
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, such as 1.2.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release branch
+      pull-requests: write # open the release PR
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1.315.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Bump version and changelog
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bundle exec rake "prepare_release[$VERSION]"
+
+      # A PR opened with GITHUB_TOKEN does not trigger the pull_request
+      # workflows, so run the specs here against the bumped files.
+      - name: Run tests
+        run: bundle exec rspec
+
+      - name: Open release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION#v}"
+          branch="release/v$version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Cut $version"
+          git push origin "$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "Cut $version" \
+            --body "Bumps the version to $version and moves the [Unreleased] changelog entries under it. Merging publishes the gem to rubygems.org and creates the v$version release.
+
+          Opened by the Prepare Release workflow, so the PR checks don't run on their own. The workflow ran the specs against these changes; close and reopen the PR to run the full checks."

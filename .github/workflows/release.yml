@@ -1,0 +1,129 @@
+# Copyright 2026 LiveKit, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Publishes the gem when LiveKit::VERSION changes on main, usually by merging
+# the PR that prepare-release.yml opens. Pushes the gem to rubygems.org through
+# trusted publishing (no API key is stored in the repo), then tags the commit
+# and creates a GitHub release from the version's CHANGELOG.md section.
+#
+# Every step is skipped when its result already exists, so a failed run can be
+# re-run, or started by hand, without publishing anything twice.
+
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "lib/livekit/version.rb"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Only publish from main, even when started by hand from another branch.
+    if: github.ref == 'refs/heads/main'
+    # The rubygems.org trusted publisher is scoped to this environment, so add
+    # required reviewers to it to put a manual approval in front of a publish.
+    environment: release
+    permissions:
+      contents: write # create the tag and the GitHub release
+      id-token: write # trusted publishing to rubygems.org
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1.315.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Read version
+        id: version
+        run: |
+          version="$(ruby -e 'load "lib/livekit/version.rb"; print LiveKit::VERSION')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Extract release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, "## [") == 1 { if (found) exit; found = (index($0, heading) == 1); next }
+            found
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no entries under ## [$VERSION]"
+            exit 1
+          fi
+
+      - name: Check what is already published
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if curl -sf -o /dev/null "https://rubygems.org/api/v2/rubygems/livekit-server-sdk/versions/$VERSION.json"; then
+            echo "gem=true" >> "$GITHUB_OUTPUT"
+            echo "livekit-server-sdk $VERSION is already on rubygems.org"
+          else
+            echo "gem=false" >> "$GITHUB_OUTPUT"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub release $TAG already exists"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run tests
+        if: steps.published.outputs.gem == 'false'
+        run: bundle exec rspec
+
+      - name: Build gem
+        if: steps.published.outputs.gem == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gem build livekit_server_sdk.gemspec --output "livekit-server-sdk-$VERSION.gem"
+
+      - name: Configure rubygems.org credentials
+        if: steps.published.outputs.gem == 'false'
+        uses: rubygems/configure-rubygems-credentials@v2.2.0
+
+      - name: Push gem to rubygems.org
+        if: steps.published.outputs.gem == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gem push "livekit-server-sdk-$VERSION.gem"
+
+      - name: Create GitHub release
+        if: steps.published.outputs.release == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file release-notes.md
