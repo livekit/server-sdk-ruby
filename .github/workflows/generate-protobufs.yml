@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   generate:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Actions cannot push to a fork's branch, so skip generation there. The
     # checked-in files are still validated by the gem's test workflow.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
