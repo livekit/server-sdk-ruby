@@ -221,6 +221,20 @@ You may store credentials in environment variables. When the corresponding argum
 - `LIVEKIT_API_SECRET`
 - `LIVEKIT_TOKEN`
 
+## Development
+
+### Regenerating the protobuf stubs
+
+The classes in `lib/livekit/proto` are generated from the `protocol` submodule. To regenerate them after updating the submodule:
+
+1. Run `git submodule update --init`.
+2. Install Go, and the protoc release named in `tools/protoc-version`.
+3. Run `bundle exec rake proto`.
+
+The task stops if `protoc --version` does not match `tools/protoc-version`. It builds `protoc-gen-twirp_ruby` at the version pinned in `tools/go.mod`, so you do not need to install the plugin.
+
+You do not need to commit the regenerated files yourself. On a pull request that changes `protocol` or `tools/`, the Generate Protobufs workflow regenerates the stubs and commits them to the branch.
+
 ## License
 
 The gem is available as open source under the terms of Apache 2.0 License.
