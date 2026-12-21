@@ -12,127 +12,151 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Publishes the gem when LiveKit::VERSION changes on main, usually by merging
-# the PR that prepare-release.yml opens. Pushes the gem to rubygems.org through
-# trusted publishing (no API key is stored in the repo), then tags the commit
-# and creates a GitHub release from the version's CHANGELOG.md section.
-#
-# Every step is skipped when its result already exists, so a failed run can be
-# re-run, or started by hand, without publishing anything twice.
+# After the release PR that release-pr.yml keeps open is merged: build the
+# gem, then tag and create the GitHub release with the gem attached, then
+# push the gem to rubygems.org. The step that cannot be undone comes last.
+# Every job is safe to re-run: verwalter skips the tag and release that
+# exist, and `publish` skips a version rubygems.org already has.
 
 name: Release
 
 on:
+  pull_request:
+    types: [closed]
+  # Re-run a failed job with "Re-run failed jobs" on the run itself. This
+  # trigger is for a run that needs a fixed workflow file from main.
+  # Anyone with write access can start it; it releases only what the
+  # version files on `ref` say.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "lib/livekit/version.rb"
+    inputs:
+      ref:
+        description: Commit or tag to build and publish. Set it to the release tag when the tag exists. Empty is the branch head.
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
-  release:
+  # Only a run by hand, or a merged release PR that verwalter opened.
+  # The author is `[release].author` in verwalter.toml, by default the
+  # verwalter-release GitHub App.
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.verwalter.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+      - id: verwalter
+        uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: gate
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     # Pinned with the exact Ruby below: newer runner images only carry the
     # latest patch of each Ruby series.
     runs-on: ubuntu-24.04
-    # Only publish from main, even when started by hand from another branch.
-    if: github.ref == 'refs/heads/main'
-    # The rubygems.org trusted publisher is scoped to this environment, so add
-    # required reviewers to it to put a manual approval in front of a publish.
-    environment: release
-    permissions:
-      contents: write # create the tag and the GitHub release
-      id-token: write # trusted publishing to rubygems.org
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit, not main: a push to main right after the
+          # merge must not change what is released.
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         with:
           ruby-version: "3.4.13"
           bundler-cache: true
-
-      - name: Read version
-        id: version
-        run: |
-          version="$(ruby -e 'load "lib/livekit/version.rb"; print LiveKit::VERSION')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-
-      - name: Extract release notes
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          # Print the body of the "## [$VERSION]" section, without its heading.
-          # On each "## [" heading: stop if the section was already being
-          # printed (this is the next section), otherwise start printing if the
-          # heading begins with "## [$VERSION]", so a trailing " - <date>" is
-          # fine. `next` skips the heading line itself. The bare `found` then
-          # prints every other line while inside the section. index() compares
-          # plain strings, so the dots and brackets need no regex escaping.
-          awk -v heading="## [$VERSION]" '
-            index($0, "## [") == 1 { if (found) exit; found = (index($0, heading) == 1); next }
-            found
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "::error::CHANGELOG.md has no entries under ## [$VERSION]"
-            exit 1
-          fi
-
-      - name: Check what is already published
-        id: published
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if curl -sf -o /dev/null "https://rubygems.org/api/v2/rubygems/livekit-server-sdk/versions/$VERSION.json"; then
-            echo "gem=true" >> "$GITHUB_OUTPUT"
-            echo "livekit-server-sdk $VERSION is already on rubygems.org"
-          else
-            echo "gem=false" >> "$GITHUB_OUTPUT"
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-            echo "GitHub release $TAG already exists"
-          else
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Run tests
-        if: steps.published.outputs.gem == 'false'
         run: bundle exec rspec
-
       - name: Build gem
-        if: steps.published.outputs.gem == 'false'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: gem build livekit_server_sdk.gemspec --output "livekit-server-sdk-$VERSION.gem"
+        run: |
+          mkdir dist
+          gem build livekit_server_sdk.gemspec --output "dist/livekit-server-sdk-$(ruby -e 'load "lib/livekit/version.rb"; print LiveKit::VERSION').gem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
 
-      - name: Configure rubygems.org credentials
-        if: steps.published.outputs.gem == 'false'
-        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # push the tag, create the GitHub release
+    outputs:
+      released: ${{ steps.verwalter.outputs.released }}
+      releases: ${{ steps.verwalter.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0 # the tags decide what is released
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - id: verwalter
+        uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: release
+          # Attaches every file in dist/ to the GitHub release. The release
+          # stays a draft until rubygems.org has the version.
+          args: --asset dist
 
-      - name: Push gem to rubygems.org
-        if: steps.published.outputs.gem == 'false'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: gem push "livekit-server-sdk-$VERSION.gem"
-
-      - name: Create GitHub release
-        if: steps.published.outputs.release == 'false'
+  publish:
+    needs: release
+    if: needs.release.outputs.released == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # The rubygems.org trusted publisher names this workflow and environment.
+    environment: release
+    # Two publishes never overlap. The second waits instead of being cancelled.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write # make the draft release public after the push
+      id-token: write # rubygems.org trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0 # the tags decide what is published
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
+        with:
+          ruby-version: "3.4.13"
+      # Exchanges the job's OIDC token for a short-lived rubygems.org API
+      # key, so no key is stored in the repo.
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+      # Runs `publish.command` from verwalter.toml unless rubygems.org
+      # already has the version, then makes the GitHub release public.
+      - uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          gh release create "$TAG" \
-            --target "$GITHUB_SHA" \
-            --title "$TAG" \
-            --notes-file release-notes.md
+        with:
+          command: publish
+          releases: ${{ needs.release.outputs.releases }}
+
+  # Fails when the tag is not on the remote, the GitHub release is missing
+  # or still a draft, or rubygems.org does not have the version.
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # read only; a draft release is visible only with write access
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0
+      - uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: status
+          args: --check

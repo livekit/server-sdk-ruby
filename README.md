@@ -235,11 +235,9 @@ The task stops if `protoc --version` does not match `tools/protoc-version`. It b
 
 You do not need to commit the regenerated files yourself. On a pull request that changes `protocol` or `tools/`, the Generate Protobufs workflow regenerates the stubs and commits them to the branch.
 
-### Releasing
+### Changes and releases
 
-1. Under `## [Unreleased]` in `CHANGELOG.md`, make sure the entries describe every user-visible change since the last release.
-2. Run the Prepare Release workflow from the Actions tab, with the new version, such as `1.2.0`. It bumps `LiveKit::VERSION` and `Gemfile.lock`, moves the `[Unreleased]` entries under the new version, runs the specs and opens a pull request. You can run the same bump locally with `bundle exec rake "prepare_release[1.2.0]"`.
-3. Review and merge that pull request. The Release workflow then publishes the gem to rubygems.org and creates the `v1.2.0` tag and GitHub release, with the changelog section as release notes.
+Each pull request that changes the gem adds a changeset file in `.changeset/` describing the change for users. A bot keeps a release PR open with the next version and its `CHANGELOG.md` entry, and merging it publishes the gem. [RELEASING.md](RELEASING.md) has the details.
 
 ## License
 
