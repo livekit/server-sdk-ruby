@@ -221,6 +221,14 @@ You may store credentials in environment variables. When the corresponding argum
 - `LIVEKIT_API_SECRET`
 - `LIVEKIT_TOKEN`
 
+## Development
+
+### Releasing
+
+1. Under `## [Unreleased]` in `CHANGELOG.md`, make sure the entries describe every user-visible change since the last release.
+2. Run the Prepare Release workflow from the Actions tab, with the new version, such as `1.2.0`. It bumps `LiveKit::VERSION` and `Gemfile.lock`, moves the `[Unreleased]` entries under the new version, runs the specs and opens a pull request. You can run the same bump locally with `bundle exec rake "prepare_release[1.2.0]"`.
+3. Review and merge that pull request. The Release workflow then publishes the gem to rubygems.org and creates the `v1.2.0` tag and GitHub release, with the changelog section as release notes.
+
 ## License
 
 The gem is available as open source under the terms of Apache 2.0 License.
