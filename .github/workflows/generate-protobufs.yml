@@ -45,7 +45,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           # Commit regenerated files back onto the PR branch (or the dispatched branch).
@@ -60,7 +60,7 @@ jobs:
       # Go builds protoc-gen-twirp_ruby from the tool directive in tools/go.mod,
       # whose go line is also the Go version installed here.
       - name: Set up Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tools/go.mod
           cache-dependency-path: tools/go.sum
@@ -84,7 +84,7 @@ jobs:
         run: bundle exec rake proto
 
       - name: Commit regenerated protobufs
-        uses: stefanzweifel/git-auto-commit-action@b863ae1933cb653a53c021fe36dbb774e1fb9403 # v5.2.0
+        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
         with:
           commit_message: "chore: regenerate protobufs"
           file_pattern: "lib/livekit/proto/**"
