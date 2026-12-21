@@ -159,4 +159,7 @@ jobs:
       - uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
         with:
           command: status
-          args: --check
+          # `publish` does not wait for a custom registry to show the new
+          # version, and rubygems.org caches a 404 for 60 s. Ask again
+          # until the gem shows up instead of failing a complete release.
+          args: --check --wait 5m
