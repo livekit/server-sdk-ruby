@@ -52,7 +52,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.4.13"
           bundler-cache: true
@@ -84,7 +84,7 @@ jobs:
         run: bundle exec rake proto
 
       - name: Commit regenerated protobufs
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           commit_message: "chore: regenerate protobufs"
           file_pattern: "lib/livekit/proto/**"
