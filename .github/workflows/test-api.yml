@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-26.04
     services:
       mock-server:
-        image: livekit/test-server:latest@sha256:c53aefefa002cd3cf7680e91b750d6064ddaeef7d0ad368e515fcd3e5748e7c9
+        image: livekit/test-server:latest@sha256:61777b7852e1c11bb90049de5e468d307eded8d2df1c019467f5b3609bda9dd4
         ports:
           - 9999:9999
           - 10000:10000
