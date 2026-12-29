@@ -1,0 +1,165 @@
+# Copyright 2026 LiveKit, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# After the release PR that release-pr.yml keeps open is merged: build the
+# gem, then tag and create the GitHub release with the gem attached, then
+# push the gem to rubygems.org. The step that cannot be undone comes last.
+# Every job is safe to re-run: verwalter skips the tag and release that
+# exist, and `publish` skips a version rubygems.org already has.
+
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+  # Re-run a failed job with "Re-run failed jobs" on the run itself. This
+  # trigger is for a run that needs a fixed workflow file from main.
+  # Anyone with write access can start it; it releases only what the
+  # version files on `ref` say.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or tag to build and publish. Set it to the release tag when the tag exists. Empty is the branch head.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  # Only a run by hand, or a merged release PR that verwalter opened.
+  # The author is `[release].author` in verwalter.toml, by default the
+  # verwalter-release GitHub App.
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.verwalter.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+      - id: verwalter
+        uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: gate
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    # Pinned with the exact Ruby below: newer runner images only carry the
+    # latest patch of each Ruby series.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit, not main: a push to main right after the
+          # merge must not change what is released.
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: true
+      - name: Run tests
+        run: bundle exec rspec
+      - name: Build gem
+        run: |
+          mkdir dist
+          gem build livekit_server_sdk.gemspec --output "dist/livekit-server-sdk-$(ruby -e 'load "lib/livekit/version.rb"; print LiveKit::VERSION').gem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # push the tag, create the GitHub release
+    outputs:
+      released: ${{ steps.verwalter.outputs.released }}
+      releases: ${{ steps.verwalter.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0 # the tags decide what is released
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - id: verwalter
+        uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: release
+          # Attaches every file in dist/ to the GitHub release. The release
+          # stays a draft until rubygems.org has the version.
+          args: --asset dist
+
+  publish:
+    needs: release
+    if: needs.release.outputs.released == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # The rubygems.org trusted publisher names this workflow and environment.
+    environment: release
+    # Two publishes never overlap. The second waits instead of being cancelled.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write # make the draft release public after the push
+      id-token: write # rubygems.org trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0 # the tags decide what is published
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
+        with:
+          ruby-version: "3.4.13"
+      # Exchanges the job's OIDC token for a short-lived rubygems.org API
+      # key, so no key is stored in the repo.
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+      # Runs `publish.command` from verwalter.toml unless rubygems.org
+      # already has the version, then makes the GitHub release public.
+      - uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          command: publish
+          releases: ${{ needs.release.outputs.releases }}
+
+  # Fails when the tag is not on the remote, the GitHub release is missing
+  # or still a draft, or rubygems.org does not have the version.
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # read only; a draft release is visible only with write access
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref || github.sha }}
+          fetch-depth: 0
+      - uses: livekit/verwalter@9876b7dcc1c147258688d0ee74fbd0d47a92c92e # v0.34.1
+        with:
+          command: status
+          # `publish` does not wait for a custom registry to show the new
+          # version, and rubygems.org caches a 404 for 60 s. Ask again
+          # until the gem shows up instead of failing a complete release.
+          args: --check --wait 5m

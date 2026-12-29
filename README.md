@@ -235,6 +235,10 @@ The task stops if `protoc --version` does not match `tools/protoc-version`. It b
 
 You do not need to commit the regenerated files yourself. On a pull request that changes `protocol` or `tools/`, the Generate Protobufs workflow regenerates the stubs and commits them to the branch.
 
+### Changes and releases
+
+Each pull request that changes the gem adds a changeset file in `.changeset/` describing the change for users. A bot keeps a release PR open with the next version and its `CHANGELOG.md` entry, and merging it publishes the gem. [RELEASING.md](RELEASING.md) has the details.
+
 ## License
 
 The gem is available as open source under the terms of Apache 2.0 License.

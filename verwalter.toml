@@ -1,0 +1,16 @@
+#:schema https://raw.githubusercontent.com/livekit/verwalter/main/schemas/v1.json
+
+[packages.livekit-server-sdk]
+path = "."
+versioning.files = [
+  { path = "lib/livekit/version.rb", regex = 'VERSION = "(?<version>[^"]+)"' },
+  # The gem's own entry. A stale one fails `bundle install` in frozen mode.
+  { path = "Gemfile.lock", regex = 'livekit-server-sdk \((?<version>[^)]+)\)' },
+]
+# verwalter has no built-in RubyGems registry. The API answers 404 for a
+# version that does not exist, so `publish` skips a version that is there.
+publish.registry = "custom"
+publish.exists_url = "https://rubygems.org/api/v2/rubygems/livekit-server-sdk/versions/{version}.json"
+# The gem is built in the release workflow's build job and downloaded to dist/.
+publish.command = "gem push dist/livekit-server-sdk-{version}.gem"
+check.publish_dry_run = "gem build livekit_server_sdk.gemspec && rm livekit-server-sdk-{version}.gem"
