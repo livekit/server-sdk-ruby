@@ -132,7 +132,7 @@ module LiveKit
         track_id: track_id,
         webhooks: webhooks,
       )
-      if output.filepath
+      if output.is_a? LiveKit::Proto::DirectFileOutput
         request.file = output
       else
         request.websocket_url = output
