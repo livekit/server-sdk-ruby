@@ -5,6 +5,10 @@
 - Update protocol, and generate `exposure/options.proto`, which the egress and SIP protos now import.
 - `SIPServiceClient#transfer_sip_participant` now returns a `LiveKit::Proto::TransferSIPParticipantResponse` instead of `Google::Protobuf::Empty`.
 
+### Fixed
+
+- `EgressServiceClient#start_track_egress` no longer raises `NoMethodError` when `output` is a WebSocket URL.
+
 ## [1.1.0]
 
 ### Added
